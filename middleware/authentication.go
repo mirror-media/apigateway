@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"regexp"
 	"strings"
 	"time"
 
@@ -336,6 +337,13 @@ func AuthenticateMemberQueryAndFirebaseIDInArguments(c *gin.Context) {
 
 			if firebaseIDValue[0] == '$' {
 				varName := firebaseIDValue[1:]
+				// S2-25: `$x,` would be checked as "x," but executed as $x.
+				if !graphqlNameRegexp.MatchString(varName) {
+					err = fmt.Errorf("invalid firebaseId variable name %q", varName)
+					logger.Info(err)
+					c.AbortWithError(http.StatusForbidden, err)
+					return
+				}
 				type Where map[string]interface{}
 				w := Where{}
 				err := json.Unmarshal(graphqlRequest.Variables, &w)
@@ -414,6 +422,9 @@ func variableTopLevelKeysUnique(raw json.RawMessage) (bool, error) {
 	}
 	return true, nil
 }
+
+// graphqlNameRegexp matches a GraphQL variable name.
+var graphqlNameRegexp = regexp.MustCompile(`^[_A-Za-z][_0-9A-Za-z]*$`)
 
 func abortWithInvalidFirebaseID(c *gin.Context, id, authenticatedID string) bool {
 	isValid := id == authenticatedID
